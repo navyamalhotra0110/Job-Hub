@@ -49,7 +49,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   display: flex;
   flex-direction: column;
   min-height: 100vh;
-  background: linear-gradient(var(--bg-overlay), var(--bg-overlay)), url("./images/jobhub-bg.png");
+  background: linear-gradient(var(--bg-overlay), var(--bg-overlay)), url("../../public/images/jobhub-bg.png");
   background-color: var(--bg);
   background-size: cover;
   background-position: center;
