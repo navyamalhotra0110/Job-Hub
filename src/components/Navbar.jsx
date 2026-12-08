@@ -30,7 +30,7 @@ export default function Navbar({ onOpenProfile }) {
       <div className="container nav-container">
         <Link to="/" className="logo" onClick={closeMenus}>
           <span className="logo-mark">
-            <img src="/images/logo.png" alt="JobHub" className="logo-img" />
+            <img src="./images/logo.png" alt="JobHub" className="logo-img" />
           </span>
           <span className="logo-text">JobHub</span>
         </Link>

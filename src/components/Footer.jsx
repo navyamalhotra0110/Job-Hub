@@ -8,7 +8,7 @@ export default function Footer() {
           <div className="footer-brand">
             <Link to="/" className="logo">
               <span className="logo-mark">
-                <img src="/images/logo.png" alt="JobHub" className="logo-img" />
+                <img src="./images/logo.png" alt="JobHub" className="logo-img" />
               </span>
               JobHub
             </Link>

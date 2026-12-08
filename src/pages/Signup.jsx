@@ -121,7 +121,7 @@ export default function Signup() {
             <div className="auth-card">
               <div className="auth-head">
                 <span className="logo-mark-2">
-                  <img src="/images/logo.png" alt="JobHub Logo" className="logo-img-2" />
+                  <img src="./images/logo.png" alt="JobHub Logo" className="logo-img-2" />
                 </span>
                 <h1>Create Free Account</h1>
                 <p>Start finding your next career milestone today</p>

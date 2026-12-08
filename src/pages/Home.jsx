@@ -53,7 +53,7 @@ export default function Home() {
         <div className="container">
           <div className="brand-lockup">
             <span className="logo-mark-2">
-              <img src="/images/logo.png" alt="JobHub Logo" className="logo-img-2" />
+              <img src="./images/logo.png" alt="JobHub Logo" className="logo-img-2" />
             </span>
             <span className="brand-word">
               Job<span className="hub">Hub</span>

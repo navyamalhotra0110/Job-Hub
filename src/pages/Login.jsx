@@ -86,7 +86,7 @@ export default function Login() {
             <div className="auth-card">
               <div className="auth-head">
                 <span className="logo-mark-2">
-                  <img src="/images/logo.png" alt="JobHub Logo" className="logo-img-2" />
+                  <img src="./images/logo.png" alt="JobHub Logo" className="logo-img-2" />
                 </span>
                 <h1>Candidate Login</h1>
                 <p>Log in to manage your applications and search roles</p>
