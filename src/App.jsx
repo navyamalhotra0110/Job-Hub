@@ -23,30 +23,30 @@ export default function App() {
     return () => clearTimeout(timer);
   }, []);
 
-  if (isLoading) {
-    return <LoadingScreen />;
-  }
-
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <HashRouter>
-          <Routes>
-            <Route path="/" element={<Home />} />
-            <Route path="/jobs" element={<FindJobs />} />
-            <Route path="/find-jobs" element={<FindJobs />} />
-            <Route path="/companies" element={<CompanyReviews />} />
-            <Route path="/company-reviews" element={<CompanyReviews />} />
-            <Route path="/salaries" element={<SalaryGuide />} />
-            <Route path="/salary-guide" element={<SalaryGuide />} />
-            <Route path="/about" element={<About />} />
-            <Route path="/contact" element={<Contact />} />
-            <Route path="/subscription" element={<Subscription />} />
-            <Route path="/login" element={<Login />} />
-            <Route path="/signup" element={<Signup />} />
-          </Routes>
-        </HashRouter>
-      </AuthProvider>
-    </ThemeProvider>
+    <HashRouter>
+      <ThemeProvider>
+        <AuthProvider>
+          {isLoading ? (
+            <LoadingScreen />
+          ) : (
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/jobs" element={<FindJobs />} />
+              <Route path="/find-jobs" element={<FindJobs />} />
+              <Route path="/companies" element={<CompanyReviews />} />
+              <Route path="/company-reviews" element={<CompanyReviews />} />
+              <Route path="/salaries" element={<SalaryGuide />} />
+              <Route path="/salary-guide" element={<SalaryGuide />} />
+              <Route path="/about" element={<About />} />
+              <Route path="/contact" element={<Contact />} />
+              <Route path="/subscription" element={<Subscription />} />
+              <Route path="/login" element={<Login />} />
+              <Route path="/signup" element={<Signup />} />
+            </Routes>
+          )}
+        </AuthProvider>
+      </ThemeProvider>
+    </HashRouter>
   );
 }
