@@ -3,6 +3,7 @@ import { HashRouter, Routes, Route } from "react-router-dom";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider } from "./context/AuthContext";
 import LoadingScreen from "./components/LoadingScreen";
+import Layout from "./components/Layout";
 import Home from "./pages/Home";
 import FindJobs from "./pages/FindJobs";
 import CompanyReviews from "./pages/CompanyReviews";
@@ -31,16 +32,18 @@ export default function App() {
             <LoadingScreen />
           ) : (
             <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/jobs" element={<FindJobs />} />
-              <Route path="/find-jobs" element={<FindJobs />} />
-              <Route path="/companies" element={<CompanyReviews />} />
-              <Route path="/company-reviews" element={<CompanyReviews />} />
-              <Route path="/salaries" element={<SalaryGuide />} />
-              <Route path="/salary-guide" element={<SalaryGuide />} />
-              <Route path="/about" element={<About />} />
-              <Route path="/contact" element={<Contact />} />
-              <Route path="/subscription" element={<Subscription />} />
+              <Route element={<Layout />}>
+                <Route path="/" element={<Home />} />
+                <Route path="/jobs" element={<FindJobs />} />
+                <Route path="/find-jobs" element={<FindJobs />} />
+                <Route path="/companies" element={<CompanyReviews />} />
+                <Route path="/company-reviews" element={<CompanyReviews />} />
+                <Route path="/salaries" element={<SalaryGuide />} />
+                <Route path="/salary-guide" element={<SalaryGuide />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/contact" element={<Contact />} />
+                <Route path="/subscription" element={<Subscription />} />
+              </Route>
               <Route path="/login" element={<Login />} />
               <Route path="/signup" element={<Signup />} />
             </Routes>
