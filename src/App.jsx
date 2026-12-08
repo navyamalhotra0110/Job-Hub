@@ -1,44 +1,52 @@
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { HashRouter, Routes, Route } from "react-router-dom";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AuthProvider } from "./context/AuthContext";
-import Layout from "./components/Layout";
-
+import LoadingScreen from "./components/LoadingScreen";
 import Home from "./pages/Home";
 import FindJobs from "./pages/FindJobs";
 import CompanyReviews from "./pages/CompanyReviews";
 import SalaryGuide from "./pages/SalaryGuide";
-import Subscription from "./pages/Subscription";
 import About from "./pages/About";
 import Contact from "./pages/Contact";
+import Subscription from "./pages/Subscription";
 import Login from "./pages/Login";
 import Signup from "./pages/Signup";
 
 export default function App() {
-  return (
-    <BrowserRouter>
-      <ThemeProvider>
-        <AuthProvider>
-          <Routes>
-            {/* Pages with shared Navbar & Footer */}
-            <Route element={<Layout />}>
-              <Route path="/" element={<Home />} />
-              <Route path="/find-jobs" element={<FindJobs />} />
-              <Route path="/company-reviews" element={<CompanyReviews />} />
-              <Route path="/salary-guide" element={<SalaryGuide />} />
-              <Route path="/subscription" element={<Subscription />} />
-              <Route path="/about" element={<About />} />
-              <Route path="/contact" element={<Contact />} />
-            </Route>
+  const [isLoading, setIsLoading] = useState(true);
 
-            {/* Standalone Auth Pages */}
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setIsLoading(false);
+    }, 3000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (isLoading) {
+    return <LoadingScreen />;
+  }
+
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <HashRouter>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/jobs" element={<FindJobs />} />
+            <Route path="/find-jobs" element={<FindJobs />} />
+            <Route path="/companies" element={<CompanyReviews />} />
+            <Route path="/company-reviews" element={<CompanyReviews />} />
+            <Route path="/salaries" element={<SalaryGuide />} />
+            <Route path="/salary-guide" element={<SalaryGuide />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="/subscription" element={<Subscription />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
-
-            {/* Fallback */}
-            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
-        </AuthProvider>
-      </ThemeProvider>
-    </BrowserRouter>
+        </HashRouter>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
