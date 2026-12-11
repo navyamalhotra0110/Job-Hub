@@ -1,233 +1,342 @@
-import { useState, useMemo, useRef } from "react";
-import { SALARIES_DATA } from "../services/api";
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { useLocalStorage } from "../hooks/useLocalStorage";
 
-const LOCATIONS = {
-  india: { label: "India Average", factor: 1 },
-  chandigarh: { label: "Chandigarh / Mohali", factor: 0.85 },
-  delhi: { label: "Delhi NCR", factor: 1.1 },
-  bengaluru: { label: "Bengaluru", factor: 1.2 },
-  hyderabad: { label: "Hyderabad", factor: 1.1 },
-  mumbai: { label: "Mumbai", factor: 1.15 },
-  pune: { label: "Pune", factor: 1.05 },
-  other: { label: "Other Cities", factor: 0.9 },
-};
+const PRICES = { basic: 0, pro: 299, executive: 799 };
+const NAMES = { basic: "Basic", pro: "Pro Candidate", executive: "Executive" };
 
-const EXP_LABELS = {
-  fresher: "Fresher (0–2 years)",
-  mid: "Mid-Level (3–6 years)",
-  senior: "Senior (7+ years)",
-};
+export default function Subscription() {
+  const { currentUser, showToast } = useAuth();
+  const navigate = useNavigate();
 
-const formatINR = (amount) => "₹" + Math.round(amount).toLocaleString("en-IN");
-const formatLPA = (amount) => "₹" + Number(amount.toFixed(1)).toLocaleString("en-IN") + " LPA";
+  const [billing, setBilling] = useState("monthly");
+  const [selectedPlan, setSelectedPlan] = useState(null);
+  const [upiId, setUpiId] = useState("");
+  const [processing, setProcessing] = useState(false);
 
-export default function SalaryGuide() {
-  const [searchInput, setSearchInput] = useState("");
-  const [activeQuery, setActiveQuery] = useState("");
-  const [experience, setExperience] = useState("mid");
-  const [location, setLocation] = useState("india");
-  const [sortBy, setSortBy] = useState("default");
+  const [allSubscriptions, setAllSubscriptions] = useLocalStorage(
+    "jobhub_demo_subscriptions_v1",
+    {}
+  );
 
-  const resultPanelRef = useRef(null);
+  const accountKey = currentUser ? String(currentUser.id || currentUser.email) : "";
+  const accountData = allSubscriptions[accountKey] || { payments: [], subscription: null };
 
-  const calcSalary = (role) => role[experience] * LOCATIONS[location].factor;
+  const activeSubscription =
+    accountData.subscription?.status === "active" &&
+    new Date(accountData.subscription.expiresAt).getTime() > Date.now()
+      ? accountData.subscription
+      : null;
 
-  const categoryStats = useMemo(() => {
-    const avg = (cat) => {
-      const items = SALARIES_DATA.filter((r) => r.category === cat);
-      const sum = items.reduce((acc, r) => acc + r[experience] * LOCATIONS[location].factor, 0);
-      return items.length ? sum / items.length : 0;
+  useEffect(() => {
+    if (!selectedPlan) return;
+    const onEsc = (e) => {
+      if (e.key === "Escape" && !processing) {
+        setSelectedPlan(null);
+        setUpiId("");
+      }
     };
-    return [
-      { num: formatLPA(avg("Software")), label: "Avg Software Role" },
-      { num: formatLPA(avg("Design")), label: "Avg Design Role" },
-      { num: formatLPA(avg("Product")), label: "Avg Product Role" },
-      { num: String(SALARIES_DATA.length), label: "Roles in Demo Dataset" },
-    ];
-  }, [experience, location]);
+    document.addEventListener("keydown", onEsc);
+    return () => document.removeEventListener("keydown", onEsc);
+  }, [selectedPlan, processing]);
 
-  const matchingRoles = useMemo(() => {
-    const q = activeQuery.toLowerCase();
-    const filtered = SALARIES_DATA.filter(
-      (r) => r.title.toLowerCase().includes(q) || r.category.toLowerCase().includes(q)
-    );
+  const getPrice = (plan) =>
+    billing === "yearly" ? Math.round(PRICES[plan] * 12 * 0.8) : PRICES[plan];
 
-    if (sortBy === "highest") {
-      return [...filtered].sort((a, b) => calcSalary(b) - calcSalary(a));
-    }
-    if (sortBy === "lowest") {
-      return [...filtered].sort((a, b) => calcSalary(a) - calcSalary(b));
-    }
-    if (sortBy === "title") {
-      return [...filtered].sort((a, b) => a.title.localeCompare(b.title));
-    }
-    return filtered;
-  }, [activeQuery, experience, location, sortBy]);
+  const formatMoney = (amt) => "₹" + amt.toLocaleString("en-IN");
+  const formatDate = (iso) =>
+    new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 
-  const handleSearch = (e) => {
-    e.preventDefault();
-    const trimmed = searchInput.trim();
-    setActiveQuery(trimmed);
-    if (trimmed) {
-      setTimeout(() => {
-        resultPanelRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      }, 50);
+  const handlePlanSelect = (plan) => {
+    if (plan === "basic") {
+      if (!currentUser) {
+        navigate("/signup");
+      } else {
+        showToast("Cancel your paid demo plan to return to Basic.", true);
+      }
+      return;
     }
+
+    if (!currentUser) {
+      showToast("Please log in before selecting a subscription.", true);
+      navigate("/login");
+      return;
+    }
+
+    setSelectedPlan(plan);
   };
 
-  const handleReset = () => {
-    setSearchInput("");
-    setActiveQuery("");
-    setExperience("mid");
-    setLocation("india");
-    setSortBy("default");
+  const handleCancelPlan = () => {
+    if (!window.confirm("Cancel your demo subscription now?")) return;
+    setAllSubscriptions((prev) => ({
+      ...prev,
+      [accountKey]: {
+        ...accountData,
+        subscription: { ...accountData.subscription, status: "cancelled" },
+      },
+    }));
+    showToast("Demo subscription cancelled.");
+  };
+
+  const handleSimulatePayment = async (e) => {
+    e.preventDefault();
+    if (processing || !currentUser || !selectedPlan) return;
+
+    const trimmedUpi = upiId.trim();
+    if (trimmedUpi && !/^[\w.-]{2,}@[\w.-]{2,}$/.test(trimmedUpi)) {
+      showToast("Enter a valid-looking demo UPI ID or leave it blank.", true);
+      return;
+    }
+
+    setProcessing(true);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+
+    const now = new Date();
+    const expiry = new Date(now);
+    if (billing === "yearly") expiry.setFullYear(expiry.getFullYear() + 1);
+    else expiry.setMonth(expiry.getMonth() + 1);
+
+    const amount = getPrice(selectedPlan);
+    const paymentRecord = {
+      id: "DEMO-" + Date.now(),
+      plan: selectedPlan,
+      billing,
+      amount,
+      paidAt: now.toISOString(),
+      status: "simulated",
+    };
+
+    setAllSubscriptions((prev) => ({
+      ...prev,
+      [accountKey]: {
+        payments: [...(accountData.payments || []), paymentRecord],
+        subscription: {
+          plan: selectedPlan,
+          billing,
+          status: "active",
+          startedAt: now.toISOString(),
+          expiresAt: expiry.toISOString(),
+        },
+      },
+    }));
+
+    setProcessing(false);
+    setSelectedPlan(null);
+    setUpiId("");
+    showToast(`${NAMES[paymentRecord.plan]} activated! (Demo payment simulated)`);
   };
 
   return (
     <>
       <header className="page-hero">
         <div className="container">
-          <h1>Explore Salary Transparency</h1>
-          <p>Compare verified compensation data before negotiating your next offer.</p>
-
-          <div className="search-band" style={{ marginTop: "20px" }}>
-            <form className="home-search" onSubmit={handleSearch}>
-              <div className="field">
-                <span>💼</span>
-                <input
-                  type="text"
-                  value={searchInput}
-                  onChange={(e) => setSearchInput(e.target.value)}
-                  placeholder="Job title (e.g., Java Developer)"
-                />
-              </div>
-              <button type="submit" className="btn btn-primary">Calculate Salary</button>
-            </form>
-          </div>
+          <h1>Invest in Your Career Growth</h1>
+          <p>Choose the right plan to accelerate your career. Transparent pricing in Indian Rupees.</p>
         </div>
       </header>
 
-      <main className="container">
-        <div className="stats-row" style={{ marginTop: "10px" }}>
-          {categoryStats.map((st, i) => (
-            <div key={i} className="stat">
-              <span className="stat-num">{st.num}</span>
-              <span className="stat-label">{st.label}</span>
-            </div>
-          ))}
-        </div>
-
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "14px", alignItems: "end", marginBottom: "24px" }}>
-          <label style={{ display: "grid", gap: "6px", flex: 1, minWidth: "175px", fontWeight: 600, fontSize: "0.9rem" }}>
-            <span>Experience Level</span>
-            <select className="form-select" value={experience} onChange={(e) => setExperience(e.target.value)}>
-              {Object.entries(EXP_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
-              ))}
-            </select>
-          </label>
-
-          <label style={{ display: "grid", gap: "6px", flex: 1, minWidth: "175px", fontWeight: 600, fontSize: "0.9rem" }}>
-            <span>Location</span>
-            <select className="form-select" value={location} onChange={(e) => setLocation(e.target.value)}>
-              {Object.entries(LOCATIONS).map(([k, v]) => (
-                <option key={k} value={k}>{v.label}</option>
-              ))}
-            </select>
-          </label>
-
-          <label style={{ display: "grid", gap: "6px", flex: 1, minWidth: "175px", fontWeight: 600, fontSize: "0.9rem" }}>
-            <span>Sort Salaries</span>
-            <select className="form-select" value={sortBy} onChange={(e) => setSortBy(e.target.value)}>
-              <option value="default">Default Order</option>
-              <option value="highest">Highest Salary First</option>
-              <option value="lowest">Lowest Salary First</option>
-              <option value="title">Job Title A–Z</option>
-            </select>
-          </label>
-
-          <button type="button" className="btn btn-outline btn-sm" onClick={handleReset}>Reset</button>
-        </div>
-
-        {activeQuery && (
-          <section
-            ref={resultPanelRef}
-            style={{
-              padding: "24px",
-              border: "1.5px solid var(--border)",
-              background: "var(--card-bg-soft)",
-              borderRadius: "16px",
-              marginBottom: "24px",
-            }}
+      <main className="container" style={{ padding: "20px 0 70px" }}>
+        <section className="billing-controls">
+          <span>Choose Billing:</span>
+          <button
+            type="button"
+            className={`billing-option ${billing === "monthly" ? "selected" : ""}`}
+            onClick={() => setBilling("monthly")}
           >
-            {matchingRoles.length === 0 ? (
-              <>
-                <h3 style={{ marginBottom: "10px" }}>No salary data found for "{activeQuery}"</h3>
-                <p>Try searching Java, Python, Data, Design, Software Engineer or Product Manager.</p>
-              </>
-            ) : (
-              (() => {
-                const topRole = matchingRoles[0];
-                const annual = calcSalary(topRole);
-                const topPay = annual * 1.4;
-                return (
-                  <>
-                    <h3 style={{ marginBottom: "8px" }}>{topRole.title}</h3>
-                    <p style={{ color: "var(--text-muted)" }}>
-                      {LOCATIONS[location].label} • {EXP_LABELS[experience]}
-                    </p>
-                    <h2 style={{ color: "var(--accent)", margin: "14px 0 8px" }}>{formatLPA(annual)}</h2>
-                    <p>Approx. monthly gross equivalent: {formatINR((annual * 100000) / 12)}</p>
-                    <p style={{ marginTop: "8px" }}>Illustrative upper benchmark: {formatLPA(topPay)}</p>
-                    <p style={{ fontSize: "0.82rem", color: "var(--text-muted)", marginTop: "12px" }}>
-                      Demo estimate only. Actual CTC depends on company, skills, location and experience.
-                    </p>
-                  </>
-                );
-              })()
-            )}
-          </section>
-        )}
+            Monthly
+          </button>
+          <button
+            type="button"
+            className={`billing-option ${billing === "yearly" ? "selected" : ""}`}
+            onClick={() => setBilling("yearly")}
+          >
+            Yearly (Save 20%)
+          </button>
+        </section>
 
-        <div className="salary-table-card">
-          <h3 style={{ marginBottom: "16px" }}>Popular Role Benchmarks</h3>
-          <table className="salary-table">
-            <thead>
-              <tr>
-                <th>Job Title</th>
-                <th>Average Base Pay</th>
-                <th>Top Tier Pay</th>
-                <th>Market Demand</th>
-              </tr>
-            </thead>
-            <tbody>
-              {matchingRoles.length === 0 ? (
-                <tr>
-                  <td colSpan={4} style={{ textAlign: "center" }}>
-                    No matching roles. Try another job title.
-                  </td>
-                </tr>
-              ) : (
-                matchingRoles.map((role) => {
-                  const base = calcSalary(role);
-                  return (
-                    <tr key={role.title}>
-                      <td><strong>{role.title}</strong></td>
-                      <td>{formatLPA(base)}</td>
-                      <td>{formatLPA(base * 1.4)}</td>
-                      <td>
-                        <span style={{ color: "#3E7D5D", fontWeight: 600 }}>
-                          {role.demand} (+{role.growth}% demo indicator)
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
+        <section className="subscription-status">
+          {!currentUser ? (
+            <>
+              <strong>Guest Account</strong>
+              <p style={{ color: "var(--text-muted)", marginTop: "6px" }}>
+                Log in to activate a demo subscription.
+              </p>
+            </>
+          ) : (
+            <>
+              <strong>Current Plan: {activeSubscription ? NAMES[activeSubscription.plan] : "Basic"}</strong>
+              <p style={{ color: "var(--text-muted)", margin: "6px 0 12px" }}>
+                {activeSubscription
+                  ? `Demo plan active until ${formatDate(activeSubscription.expiresAt)} (${activeSubscription.billing}).`
+                  : "No active paid demo subscription."}
+              </p>
+              {activeSubscription && (
+                <button type="button" className="btn btn-outline btn-sm" onClick={handleCancelPlan}>
+                  Cancel Demo Plan
+                </button>
               )}
-            </tbody>
-          </table>
+            </>
+          )}
+        </section>
+
+        <div className="pricing-grid">
+          {/* Basic */}
+          <div className="pricing-card">
+            <span className="plan-badge">Free Tier</span>
+            <h3>Basic</h3>
+            <div className="plan-price">
+              <span className="amount">{formatMoney(getPrice("basic"))}</span>
+              <span className="period">{billing === "yearly" ? "/ year" : "/ month"}</span>
+            </div>
+            <p className="plan-desc">Essential tools for casual job seekers searching open roles.</p>
+            <ul className="plan-features">
+              <li>✔ Apply to up to 10 jobs/month</li>
+              <li>✔ Basic salary insights</li>
+              <li>✔ Access public company reviews</li>
+              <li className="disabled">✖ AI Resume Match Score</li>
+              <li className="disabled">✖ Direct Recruiter Messaging</li>
+            </ul>
+            <button
+              type="button"
+              className="btn btn-outline btn-block"
+              disabled={!activeSubscription}
+              onClick={() => handlePlanSelect("basic")}
+            >
+              {!activeSubscription ? "Current Plan" : "Choose Basic"}
+            </button>
+          </div>
+
+          {/* Pro */}
+          <div className="pricing-card featured">
+            <span className="plan-badge featured-badge">Most Popular</span>
+            <h3>Pro Candidate</h3>
+            <div className="plan-price">
+              <span className="amount">{formatMoney(getPrice("pro"))}</span>
+              <span className="period">{billing === "yearly" ? "/ year" : "/ month"}</span>
+            </div>
+            <p className="plan-desc">Accelerate your job search with advanced career tools and featured applications.</p>
+            <ul className="plan-features">
+              <li>✔ Unlimited job applications</li>
+              <li>✔ Priority badge on recruiter feeds</li>
+              <li>✔ AI Resume Optimization (planned)</li>
+              <li>✔ Full salary benchmarks</li>
+              <li className="disabled">✖ Dedicated Career Coach</li>
+            </ul>
+            <button
+              type="button"
+              className="btn btn-primary btn-block"
+              disabled={activeSubscription?.plan === "pro"}
+              onClick={() => handlePlanSelect("pro")}
+            >
+              {activeSubscription?.plan === "pro" ? "Current Plan" : "Upgrade to Pro"}
+            </button>
+          </div>
+
+          {/* Executive */}
+          <div className="pricing-card">
+            <span className="plan-badge">Accelerated</span>
+            <h3>Executive</h3>
+            <div className="plan-price">
+              <span className="amount">{formatMoney(getPrice("executive"))}</span>
+              <span className="period">{billing === "yearly" ? "/ year" : "/ month"}</span>
+            </div>
+            <p className="plan-desc">Advanced career support for senior roles and career transitions.</p>
+            <ul className="plan-features">
+              <li>✔ Everything in Pro Candidate</li>
+              <li>✔ Recruiter messaging (planned)</li>
+              <li>✔ Monthly Resume Audit (planned)</li>
+              <li>✔ Access to ₹30 LPA+ role listings</li>
+              <li>✔ Career Strategy Tools (planned)</li>
+            </ul>
+            <button
+              type="button"
+              className="btn btn-outline btn-block"
+              disabled={activeSubscription?.plan === "executive"}
+              onClick={() => handlePlanSelect("executive")}
+            >
+              {activeSubscription?.plan === "executive" ? "Current Plan" : "Get Executive"}
+            </button>
+          </div>
         </div>
+
+        <section className="history-section">
+          <h3 style={{ marginBottom: "12px" }}>My Demo Payment History</h3>
+          {!currentUser ? (
+            <p>Log in to view demo payment history.</p>
+          ) : !accountData.payments?.length ? (
+            <p>No demo payments yet.</p>
+          ) : (
+            [...accountData.payments].reverse().map((p) => (
+              <div key={p.id} className="history-row">
+                <span>
+                  {NAMES[p.plan]} · {p.billing} · {formatDate(p.paidAt)}
+                </span>
+                <strong>{formatMoney(p.amount)} · DEMO</strong>
+              </div>
+            ))
+          )}
+        </section>
       </main>
+
+      {selectedPlan && (
+        <div
+          className="modal-overlay"
+          onClick={(e) => e.target === e.currentTarget && !processing && setSelectedPlan(null)}
+        >
+          <div className="modal-dialog" role="dialog" aria-modal="true">
+            <div className="modal-header">
+              <h3>Demo Checkout</h3>
+              <button
+                type="button"
+                className="modal-close"
+                onClick={() => !processing && setSelectedPlan(null)}
+              >
+                ×
+              </button>
+            </div>
+            <p style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "16px" }}>
+              This is a demonstration. Payments are not automatically verified.
+            </p>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                padding: "14px",
+                background: "var(--accent-soft)",
+                borderRadius: "10px",
+              }}
+            >
+              <strong>
+                {NAMES[selectedPlan]} · {billing === "yearly" ? "Yearly" : "Monthly"}
+              </strong>
+              <strong>{formatMoney(getPrice(selectedPlan))}</strong>
+            </div>
+
+            <div className="demo-qr">
+              <img src="/images/payment.png" alt="UPI payment QR code" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+            </div>
+
+            <form onSubmit={handleSimulatePayment}>
+              <div className="form-group">
+                <label className="form-label">Demo UPI ID (Optional)</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={upiId}
+                  onChange={(e) => setUpiId(e.target.value)}
+                  placeholder="example@upi"
+                  maxLength={80}
+                />
+              </div>
+              <button type="submit" className="btn btn-primary btn-block" disabled={processing}>
+                {processing ? "Processing..." : "Simulate Payment"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </>
   );
 }
